@@ -301,26 +301,28 @@ const TR=[{t:'Auld Lang Syne',bpm:92,up:12,lead:1,m:AULD,ch:[F,C,F,B,F,C,D,F,F,C
 {t:'Late-night heart-to-heart',bpm:76,up:0,lead:0,m:[[81,2],[79,1],[76,1],[79,2],[76,1],[74,1],[77,1.5],[76,.5],[74,1],[72,1],[76,3],[0,1],[69,1],[72,1],[76,1],[79,1],[83,2],[79,1],[76,1],[74,1],[76,1],[77,1],[74,1],[72,3],[0,1]],ch:[[53,57,64],[52,55,62],[50,53,60],[48,52,59],[53,57,64],[52,55,62],[50,53,60],[48,52,59]]}];
 /* turn each tune into one list of timed notes */
 TR.forEach(k=>{let b=0;k.n=[];k.m.forEach(([m,l])=>{if(m)k.n.push([b,m+k.up,.26,1.9]);b+=l});k.len=b;k.ch.forEach((c,i)=>{const s=k.lead+i*4;[0,1,2,1,2,1,2,1].forEach((j,q)=>{if(s+q/2<b)k.n.push([s+q/2,c[j]+12,q?.075:.13,1.2])})});k.n.sort((a,b)=>a[0]-b[0])});
-function play(i){audio();if(!ac)return;if(YT.st==1)tell('pauseVideo');stop();if(cur)cur.disconnect();cur=ac.createGain();cur.connect(mus);track=i;idx=0;at=ac.currentTime+.12;timer=setInterval(sched,90);sched();tape()}
+function play(i){audio();if(!ac)return;if(YT.st==1&&YT.ever)tell('pauseVideo');stop();if(cur)cur.disconnect();cur=ac.createGain();cur.connect(mus);track=i;idx=0;at=ac.currentTime+.12;timer=setInterval(sched,90);sched();tape()}
 /* each tune plays once, then the next one starts; after the last it goes back to the song (or the first tune) */
 function next(){if(track==TR.length-1&&YT.ever){stop();song()}else play((track+1)%TR.length)}
 function sched(){if(ac.state!='running')return;const k=TR[track],s=60/k.bpm;if(ac.currentTime>=at+k.len*s)return next();for(;idx<k.n.length;idx++){const n=k.n[idx],t=at+n[0]*s;if(t>ac.currentTime+.45)break;if(t>ac.currentTime-.05)ding(n[1],Math.max(t,ac.currentTime),n[2],n[3],cur)}}
 function stop(){clearInterval(timer);if(cur&&ac)cur.gain.setTargetAtTime(0,ac.currentTime,.12);track=-1;tape()}
 const quiet=v=>{duck=v;if(v&&YT.st==1){YT.hold=1;tell('pauseVideo')}else if(!v&&YT.hold){YT.hold=0;tell('playVideo')}if(ac)mus.gain.setTargetAtTime(v?0:.5,ac.currentTime,.15)};
-$('#snd').onclick=e=>{snd=!snd;e.currentTarget.setAttribute('aria-pressed',snd);audio();if(ac)mas.gain.setTargetAtTime(snd?1:0,ac.currentTime,.05);const v=$('#lb video');if(v)v.muted=!snd;tell(snd?'unMute':'mute')};
+$('#snd').onclick=e=>{snd=!snd;e.currentTarget.setAttribute('aria-pressed',snd);audio();if(ac)mas.gain.setTargetAtTime(snd?1:0,ac.currentTime,.05);const v=$('#lb video');if(v)v.muted=!snd;if(YT.ever)tell(snd?'unMute':'mute')};
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 
 /* ------------------------------------------------ the LANY song, from its official YouTube video
+   It starts silent while the music box plays, and takes over with sound once the song itself begins (YouTube may show an ad first).
    Claude's own pages do not allow a YouTube player, so there the music box plays and the song button opens YouTube. */
 const YID='ttL41AmCXO4',YO='https://www.youtube-nocookie.com',YT={f:null,st:-2,ever:0,hold:0},ytOK=/^http/.test(location.protocol)&&!/claude|frame\.localhost/.test(location.hostname);
 function tell(func,...args){if(YT.up)YT.f.contentWindow.postMessage(JSON.stringify({event:'command',func,args}),YO)}
 function song(){if(!ytOK)return false;
-  if(!YT.f){const f=YT.f=document.createElement('iframe');f.src=`${YO}/embed/${YID}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';f.title='LANY, Prettiest Thing I’ve Ever Seen';
+  if(!YT.f){const f=YT.f=document.createElement('iframe');f.src=`${YO}/embed/${YID}?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';f.title='LANY, Prettiest Thing I’ve Ever Seen';
     f.onload=()=>{YT.up=1;let n=0;const t=setInterval(()=>{if(YT.heard||n++>40)return clearInterval(t);f.contentWindow.postMessage(JSON.stringify({event:'listening',id:'yt',channel:'widget'}),YO)},250)};$('#yt').append(f);$('#now').hidden=false}
   else{tell('seekTo',0,true);tell('playVideo')}
-  clearTimeout(YT.t);YT.t=setTimeout(()=>{if(YT.st!=1&&YT.st!=3&&track<0&&!YT.hold){$('#tapme').hidden=false;play(0)}},5000);return true}
+  clearTimeout(YT.t);YT.t=setTimeout(()=>{if(YT.st==1||YT.hold)return;if(!YT.ever)$('#tapme').hidden=false;if(track<0)play(0)},YT.ever?5000:25000);return true}
 addEventListener('message',e=>{if(!YT.f||e.source!=YT.f.contentWindow||e.origin!=YO)return;let d=e.data;try{if(typeof d=='string')d=JSON.parse(d)}catch{return}YT.heard=1;const st=d.event=='onStateChange'?d.info:d.info&&d.info.playerState;if(typeof st!='number'||st==YT.st)return;YT.st=st;
-  if(st==1){if(!YT.ever)tell('setVolume',75);YT.ever=1;$('#tapme').hidden=true;stop()}else if(st==0)play(0);else tape()});
+  if(st==1&&!YT.ever){YT.ever=1;tell('setVolume',75);if(snd)tell('unMute');setTimeout(()=>{if(YT.st==1){$('#tapme').hidden=true;stop()}else if(!YT.hold)$('#tapme').hidden=false},700)}
+  else if(st==1){$('#tapme').hidden=true;stop()}else if(st==0)play(0);else tape()});
 $('#song').onclick=e=>{audio();if(!ytOK){stop();return}e.preventDefault();if(YT.st==1)tell('pauseVideo');else if(YT.ever){stop();tell('playVideo')}else{song();$('#now').scrollIntoView({behavior:calm?'auto':'smooth',block:'center'})}};
 
 /* ------------------------------------------------ 1 countdown and opening */
@@ -335,7 +337,7 @@ let seen=1;
 setInterval(()=>{if(calm||document.hidden||$('#lb').open||showing)return;if(seen==1||seen==7)rocket()},1500);
 const sky=e=>{if(e.target.closest('button'))return;audio();rocket(e.clientX,Math.max(40,e.clientY),undefined,1.1)};$('#s1').addEventListener('click',sky);$('#s7').addEventListener('click',sky);
 $$('.duo').forEach(b=>b.onclick=()=>{audio();giggle();const r=b.getBoundingClientRect();hearts(r.left+r.width/2,r.top+r.height*.3,12);b.querySelectorAll('.a,.b').forEach((g,i)=>{g.classList.remove('hop');setTimeout(()=>{void g.getBBox();g.classList.add('hop');setTimeout(()=>g.classList.remove('hop'),1050)},i*110)})});
-let opening=0;$('#open').onclick=async()=>{if(opening)return;opening=1;audio();const c=$('#cnt');c.classList.add('on');for(const n of[3,2,1]){c.innerHTML=`<span>${n}</span>`;ding(72,0,.4,.5);ding(60,0,.3,.5);await wait(850)}c.classList.remove('on');c.innerHTML='';ding(84,0,.4,1.6);show();await wait(2900);document.documentElement.classList.remove('locked');watch();if(!song())play(0);await wait(60);go(2);opening=0};
+let opening=0;$('#open').onclick=async()=>{if(opening)return;opening=1;audio();const c=$('#cnt');c.classList.add('on');for(const n of[3,2,1]){c.innerHTML=`<span>${n}</span>`;ding(72,0,.4,.5);ding(60,0,.3,.5);await wait(850)}c.classList.remove('on');c.innerHTML='';ding(84,0,.4,1.6);show();await wait(2900);document.documentElement.classList.remove('locked');watch();play(0);song();await wait(60);go(2);opening=0};
 const go=n=>$('#s'+n).scrollIntoView({behavior:calm?'auto':'smooth',block:'start'});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){audio();pop();go(b.dataset.go)}});
 
